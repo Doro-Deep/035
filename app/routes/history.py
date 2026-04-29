@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from io import StringIO
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, current_app, Response, send_file
 from flask_login import login_required, current_user
-from app.models import RecognitionHistory, db
+from app.models import RecognitionHistory, db, OPERATION_NAMES, get_operation_name
 from app.utils import permission_required
 
 # 创建历史记录蓝图
@@ -78,29 +78,12 @@ def list():
     
     operation_types = [ot[0] for ot in operation_types]
     
-    # 操作类型名称映射
-    operation_names = {
-        'detect': '物体识别',
-        'face_detect': '人脸检测',
-        'feature_extract': '特征提取',
-        'compare': '相似度对比',
-        'preprocess_resize': '图像缩放',
-        'preprocess_crop': '图像裁剪',
-        'preprocess_grayscale': '灰度转换',
-        'preprocess_rotate': '图像旋转',
-        'preprocess_brightness': '亮度对比度调整',
-        'preprocess_blur': '图像模糊',
-        'batch_detect': '批量物体识别',
-        'batch_face_detect': '批量人脸检测',
-        'batch_feature_extract': '批量特征提取'
-    }
-    
     return render_template(
         'history/list.html',
         histories=histories,
         pagination=pagination,
         operation_types=operation_types,
-        operation_names=operation_names,
+        operation_names=OPERATION_NAMES,
         current_filters={
             'operation_type': operation_type,
             'search': search,
@@ -133,28 +116,11 @@ def view(history_id):
     except json.JSONDecodeError:
         recognition_result = {'error': '无法解析识别结果'}
     
-    # 操作类型名称
-    operation_names = {
-        'detect': '物体识别',
-        'face_detect': '人脸检测',
-        'feature_extract': '特征提取',
-        'compare': '相似度对比',
-        'preprocess_resize': '图像缩放',
-        'preprocess_crop': '图像裁剪',
-        'preprocess_grayscale': '灰度转换',
-        'preprocess_rotate': '图像旋转',
-        'preprocess_brightness': '亮度对比度调整',
-        'preprocess_blur': '图像模糊',
-        'batch_detect': '批量物体识别',
-        'batch_face_detect': '批量人脸检测',
-        'batch_feature_extract': '批量特征提取'
-    }
-    
     return render_template(
         'history/view.html',
         history=history,
         recognition_result=recognition_result,
-        operation_name=operation_names.get(history.operation_type, history.operation_type)
+        operation_name=get_operation_name(history.operation_type)
     )
 
 
@@ -271,23 +237,6 @@ def export_csv():
     
     histories = query.order_by(RecognitionHistory.created_at.desc()).all()
     
-    # 操作类型名称映射
-    operation_names = {
-        'detect': '物体识别',
-        'face_detect': '人脸检测',
-        'feature_extract': '特征提取',
-        'compare': '相似度对比',
-        'preprocess_resize': '图像缩放',
-        'preprocess_crop': '图像裁剪',
-        'preprocess_grayscale': '灰度转换',
-        'preprocess_rotate': '图像旋转',
-        'preprocess_brightness': '亮度对比度调整',
-        'preprocess_blur': '图像模糊',
-        'batch_detect': '批量物体识别',
-        'batch_face_detect': '批量人脸检测',
-        'batch_feature_extract': '批量特征提取'
-    }
-    
     # 创建CSV内容
     output = StringIO()
     writer = csv.writer(output)
@@ -309,7 +258,7 @@ def export_csv():
         writer.writerow([
             history.id,
             history.original_filename,
-            operation_names.get(history.operation_type, history.operation_type),
+            get_operation_name(history.operation_type),
             history.confidence if history.confidence else '',
             history.file_size if history.file_size else '',
             history.file_type if history.file_type else '',
@@ -434,29 +383,12 @@ def stats():
     
     operation_stats = query.group_by(RecognitionHistory.operation_type).all()
     
-    # 操作类型名称映射
-    operation_names = {
-        'detect': '物体识别',
-        'face_detect': '人脸检测',
-        'feature_extract': '特征提取',
-        'compare': '相似度对比',
-        'preprocess_resize': '图像缩放',
-        'preprocess_crop': '图像裁剪',
-        'preprocess_grayscale': '灰度转换',
-        'preprocess_rotate': '图像旋转',
-        'preprocess_brightness': '亮度对比度调整',
-        'preprocess_blur': '图像模糊',
-        'batch_detect': '批量物体识别',
-        'batch_face_detect': '批量人脸检测',
-        'batch_feature_extract': '批量特征提取'
-    }
-    
     # 格式化统计数据
     stats_data = []
     for op_type, count in operation_stats:
         stats_data.append({
             'type': op_type,
-            'name': operation_names.get(op_type, op_type),
+            'name': get_operation_name(op_type),
             'count': count,
             'percentage': round(count / total_count * 100, 2) if total_count > 0 else 0
         })

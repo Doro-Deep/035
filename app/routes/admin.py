@@ -5,7 +5,8 @@
 from datetime import datetime
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
-from app.models import User, Role, RecognitionHistory, db
+import json
+from app.models import User, Role, RecognitionHistory, SystemConfig, db
 from app.utils import role_required, hash_password
 
 # 创建管理员蓝图
@@ -400,3 +401,119 @@ def logs():
     # 这里可以实现日志查看功能
     # 由于日志配置可能不同，这里只显示基本信息
     return render_template('admin/logs.html')
+
+
+@admin_bp.route('/configs')
+@login_required
+@role_required('admin')
+def configs():
+    """
+    系统配置管理页面
+    显示所有可编辑的系统配置项
+    """
+    # 获取所有分类
+    categories = db.session.query(SystemConfig.category).distinct().order_by(SystemConfig.category).all()
+    categories = [c[0] for c in categories]
+    
+    # 按分类获取配置
+    configs_by_category = {}
+    for category in categories:
+        configs_by_category[category] = SystemConfig.get_config_objects_by_category(category)
+    
+    # 分类名称映射
+    category_names = {
+        'about': '关于页面',
+        'help': '帮助页面',
+        'contact': '联系信息',
+        'system': '系统设置'
+    }
+    
+    return render_template(
+        'admin/configs.html',
+        categories=categories,
+        configs_by_category=configs_by_category,
+        category_names=category_names
+    )
+
+
+@admin_bp.route('/config/edit/<int:config_id>', methods=['GET', 'POST'])
+@login_required
+@role_required('admin')
+def config_edit(config_id):
+    """
+    编辑系统配置项
+    """
+    config = SystemConfig.query.get_or_404(config_id)
+    
+    # 检查是否可编辑
+    if not config.is_editable:
+        flash('此配置项不可编辑。', 'danger')
+        return redirect(url_for('admin.configs'))
+    
+    if request.method == 'POST':
+        # 根据值类型获取并验证输入
+        value_error = None
+        
+        try:
+            if config.value_type == 'string':
+                new_value = request.form.get('value', '').strip()
+            elif config.value_type == 'text':
+                new_value = request.form.get('value', '')
+            elif config.value_type == 'integer':
+                int_str = request.form.get('value', '').strip()
+                new_value = int(int_str) if int_str else None
+            elif config.value_type == 'float':
+                float_str = request.form.get('value', '').strip()
+                new_value = float(float_str) if float_str else None
+            elif config.value_type == 'boolean':
+                new_value = request.form.get('value') == 'on'
+            elif config.value_type == 'json':
+                json_str = request.form.get('value', '').strip()
+                if json_str:
+                    new_value = json.loads(json_str)
+                else:
+                    new_value = None
+            else:
+                new_value = request.form.get('value', '')
+        except ValueError as e:
+            value_error = f'输入值格式不正确: {str(e)}'
+        except json.JSONDecodeError as e:
+            value_error = f'JSON格式错误: {str(e)}'
+        
+        if value_error:
+            flash(value_error, 'danger')
+            return redirect(url_for('admin.config_edit', config_id=config_id))
+        
+        # 更新配置值
+        try:
+            config.value = new_value
+            db.session.commit()
+            flash('配置更新成功！', 'success')
+            return redirect(url_for('admin.configs'))
+        except Exception as e:
+            db.session.rollback()
+            flash(f'更新配置失败: {str(e)}', 'danger')
+            return redirect(url_for('admin.config_edit', config_id=config_id))
+    
+    # GET请求，显示编辑表单
+    # 准备显示值
+    display_value = config.value
+    if config.value_type == 'json' and display_value is not None:
+        display_value = json.dumps(display_value, ensure_ascii=False, indent=2)
+    
+    # 值类型名称映射
+    type_names = {
+        'string': '字符串',
+        'text': '文本',
+        'integer': '整数',
+        'float': '浮点数',
+        'boolean': '布尔值',
+        'json': 'JSON格式'
+    }
+    
+    return render_template(
+        'admin/config_edit.html',
+        config=config,
+        display_value=display_value,
+        type_names=type_names
+    )

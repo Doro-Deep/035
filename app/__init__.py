@@ -120,8 +120,10 @@ def create_app(config_class='config.Config'):
     with app.app_context():
         db.create_all()
         
+        # 导入所有模型
+        from app.models import User, Role, SystemConfig
+        
         # 初始化管理员账户（如果不存在）
-        from app.models import User, Role
         admin_role = Role.query.filter_by(name='admin').first()
         if not admin_role:
             admin_role = Role(name='admin', description='系统管理员，拥有所有权限')
@@ -149,6 +151,84 @@ def create_app(config_class='config.Config'):
             )
             admin.roles.append(admin_role)
             db.session.add(admin)
+        
+        # 初始化默认配置（帮助页面、关于页面内容等）
+        # 检查是否已经初始化过
+        existing_config = SystemConfig.query.filter_by(key='about_features').first()
+        if not existing_config:
+            # 从 routes/main.py 导入初始化函数
+            from app.routes.main import get_default_about_features, get_default_help_items
+            
+            # 1. 关于页面配置
+            SystemConfig.set_config(
+                key='about_title',
+                value='核心功能',
+                value_type='string',
+                name='关于页面标题',
+                description='关于页面显示的主标题',
+                category='about'
+            )
+            
+            SystemConfig.set_config(
+                key='about_features',
+                value=get_default_about_features(),
+                value_type='json',
+                name='关于页面功能列表',
+                description='关于页面显示的功能特性列表（JSON格式）',
+                category='about'
+            )
+            
+            # 2. 帮助页面配置
+            SystemConfig.set_config(
+                key='help_title',
+                value='常见问题',
+                value_type='string',
+                name='帮助页面标题',
+                description='帮助页面显示的主标题',
+                category='help'
+            )
+            
+            SystemConfig.set_config(
+                key='help_items',
+                value=get_default_help_items(),
+                value_type='json',
+                name='帮助页面问题列表',
+                description='帮助页面显示的常见问题列表（JSON格式）',
+                category='help'
+            )
+            
+            # 3. 联系页面配置
+            SystemConfig.set_config(
+                key='contact_info',
+                value={
+                    'email': 'contact@example.com',
+                    'phone': '+86 123 4567 8900',
+                    'address': '中国'
+                },
+                value_type='json',
+                name='联系信息',
+                description='联系页面显示的联系方式（JSON格式）',
+                category='contact'
+            )
+            
+            # 4. 系统配置
+            SystemConfig.set_config(
+                key='dashboard_recent_count',
+                value=10,
+                value_type='integer',
+                name='仪表板显示记录数',
+                description='仪表板页面显示的最近记录数量',
+                category='system'
+            )
+            
+            SystemConfig.set_config(
+                key='enable_anonymous_access',
+                value=False,
+                value_type='boolean',
+                name='允许匿名访问',
+                description='是否允许未登录用户访问某些页面',
+                category='system'
+            )
         
         db.session.commit()
     

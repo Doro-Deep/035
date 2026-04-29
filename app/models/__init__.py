@@ -1,8 +1,9 @@
 """
 图像识别与特征提取系统 - 数据模型
-包含用户模型、角色模型、权限模型和识别历史模型
+包含用户模型、角色模型、权限模型、识别历史模型和系统配置模型
 """
 from datetime import datetime
+import json
 from app import db
 
 
@@ -257,3 +258,229 @@ class RecognitionHistory(db.Model):
             'result_image_path': self.result_image_path,
             'created_at': self.created_at.isoformat() if self.created_at else None
         }
+
+
+class SystemConfig(db.Model):
+    """
+    系统配置模型
+    用于存储动态配置，如帮助页面内容、关于页面内容等
+    支持JSON格式存储复杂数据结构
+    """
+    __tablename__ = 'system_config'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    
+    # 配置键（唯一标识）
+    key = db.Column(db.String(100), unique=True, nullable=False, index=True)
+    
+    # 配置名称（显示用）
+    name = db.Column(db.String(200), nullable=False)
+    
+    # 配置描述
+    description = db.Column(db.Text)
+    
+    # 配置值类型：string, text, integer, float, boolean, json
+    value_type = db.Column(db.String(20), default='string')
+    
+    # 字符串值
+    string_value = db.Column(db.String(500))
+    
+    # 文本值
+    text_value = db.Column(db.Text)
+    
+    # 数值
+    integer_value = db.Column(db.Integer)
+    float_value = db.Column(db.Float)
+    
+    # 布尔值
+    boolean_value = db.Column(db.Boolean, default=False)
+    
+    # JSON值（用于复杂结构）
+    json_value = db.Column(db.Text)
+    
+    # 配置分组（如 'help', 'about', 'system'）
+    category = db.Column(db.String(50), default='system', index=True)
+    
+    # 排序（用于显示顺序）
+    sort_order = db.Column(db.Integer, default=0)
+    
+    # 是否可编辑
+    is_editable = db.Column(db.Boolean, default=True)
+    
+    # 时间戳
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def __repr__(self):
+        return f'<SystemConfig {self.key}>'
+    
+    @property
+    def value(self):
+        """
+        根据value_type获取配置值
+        
+        Returns:
+            配置值，类型根据value_type确定
+        """
+        if self.value_type == 'string':
+            return self.string_value
+        elif self.value_type == 'text':
+            return self.text_value
+        elif self.value_type == 'integer':
+            return self.integer_value
+        elif self.value_type == 'float':
+            return self.float_value
+        elif self.value_type == 'boolean':
+            return self.boolean_value
+        elif self.value_type == 'json':
+            if self.json_value:
+                try:
+                    return json.loads(self.json_value)
+                except:
+                    return None
+            return None
+        return None
+    
+    @value.setter
+    def value(self, new_value):
+        """
+        根据value_type设置配置值
+        
+        Args:
+            new_value: 新的配置值
+        """
+        if self.value_type == 'string':
+            self.string_value = str(new_value) if new_value else None
+        elif self.value_type == 'text':
+            self.text_value = str(new_value) if new_value else None
+        elif self.value_type == 'integer':
+            self.integer_value = int(new_value) if new_value is not None else None
+        elif self.value_type == 'float':
+            self.float_value = float(new_value) if new_value is not None else None
+        elif self.value_type == 'boolean':
+            self.boolean_value = bool(new_value) if new_value is not None else None
+        elif self.value_type == 'json':
+            if new_value is not None:
+                self.json_value = json.dumps(new_value, ensure_ascii=False)
+            else:
+                self.json_value = None
+    
+    @staticmethod
+    def get_config(key, default=None):
+        """
+        静态方法：获取配置值
+        
+        Args:
+            key: 配置键
+            default: 默认值
+            
+        Returns:
+            配置值，如果不存在则返回默认值
+        """
+        config = SystemConfig.query.filter_by(key=key).first()
+        if config:
+            return config.value
+        return default
+    
+    @staticmethod
+    def get_configs_by_category(category):
+        """
+        静态方法：获取某分类下的所有配置
+        
+        Args:
+            category: 分类名称
+            
+        Returns:
+            dict: 配置字典 {key: value}
+        """
+        configs = SystemConfig.query.filter_by(category=category).order_by(
+            SystemConfig.sort_order, SystemConfig.id
+        ).all()
+        
+        return {config.key: config.value for config in configs}
+    
+    @staticmethod
+    def get_config_objects_by_category(category):
+        """
+        静态方法：获取某分类下的所有配置对象（用于编辑）
+        
+        Args:
+            category: 分类名称
+            
+        Returns:
+            list: SystemConfig对象列表
+        """
+        return SystemConfig.query.filter_by(category=category).order_by(
+            SystemConfig.sort_order, SystemConfig.id
+        ).all()
+    
+    @staticmethod
+    def set_config(key, value, value_type='string', name=None, description=None, category='system'):
+        """
+        静态方法：设置配置值（不存在则创建）
+        
+        Args:
+            key: 配置键
+            value: 配置值
+            value_type: 配置值类型
+            name: 配置名称
+            description: 配置描述
+            category: 分类
+            
+        Returns:
+            SystemConfig: 配置对象
+        """
+        config = SystemConfig.query.filter_by(key=key).first()
+        
+        if not config:
+            config = SystemConfig(
+                key=key,
+                value_type=value_type,
+                name=name or key,
+                description=description,
+                category=category
+            )
+            db.session.add(config)
+        
+        config.value = value
+        if name:
+            config.name = name
+        if description:
+            config.description = description
+        
+        db.session.commit()
+        return config
+
+
+# 操作类型名称映射（放在模型中统一管理）
+OPERATION_NAMES = {
+    'detect': '物体识别',
+    'face_detect': '人脸检测',
+    'feature_extract': '特征提取',
+    'compare': '相似度对比',
+    'preprocess_resize': '图像缩放',
+    'preprocess_crop': '图像裁剪',
+    'preprocess_grayscale': '灰度转换',
+    'preprocess_rotate': '图像旋转',
+    'preprocess_brightness': '亮度对比度调整',
+    'preprocess_blur': '图像模糊',
+    'batch_detect': '批量物体识别',
+    'batch_face_detect': '批量人脸检测',
+    'batch_feature_extract': '批量特征提取',
+    'preprocess': '图像预处理',
+    'annotate': '结果标注',
+    'batch': '批量识别'
+}
+
+
+def get_operation_name(op_type):
+    """
+    获取操作类型的中文名称
+    
+    Args:
+        op_type: 操作类型代码
+        
+    Returns:
+        str: 中文名称，如果没有则返回原操作类型
+    """
+    return OPERATION_NAMES.get(op_type, op_type)

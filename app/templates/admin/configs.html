@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+
+{% block title %}配置管理 - 图像识别与特征提取系统{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-lg-12">
+        <h2 class="fw-bold">
+            <i class="fas fa-sliders-h text-primary me-2"></i>配置管理
+        </h2>
+        <p class="text-muted">管理系统动态配置项，修改后立即生效，无需重新部署。</p>
+    </div>
+</div>
+
+{% if categories %}
+    {% for category in categories %}
+    <div class="row mb-4">
+        <div class="col-lg-12">
+            <div class="card">
+                <div class="card-header">
+                    <i class="fas fa-folder text-info me-2"></i>
+                    {{ category_names.get(category, category) }}
+                </div>
+                <div class="card-body">
+                    {% if configs_by_category.get(category) %}
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th width="25%">配置名称</th>
+                                    <th width="15%">配置键</th>
+                                    <th width="10%">类型</th>
+                                    <th width="35%">当前值</th>
+                                    <th width="15%" class="text-end">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for config in configs_by_category[category] %}
+                                <tr>
+                                    <td>
+                                        <div class="fw-bold">{{ config.name }}</div>
+                                        {% if config.description %}
+                                        <small class="text-muted">{{ config.description }}</small>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <code class="text-primary">{{ config.key }}</code>
+                                    </td>
+                                    <td>
+                                        {% set type_labels = {
+                                            'string': '字符串',
+                                            'text': '文本',
+                                            'integer': '整数',
+                                            'float': '小数',
+                                            'boolean': '是/否',
+                                            'json': 'JSON'
+                                        } %}
+                                        <span class="badge bg-secondary">
+                                            {{ type_labels.get(config.value_type, config.value_type) }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        {% if config.value_type == 'boolean' %}
+                                            {% if config.value %}
+                                            <span class="badge bg-success">是 (True)</span>
+                                            {% else %}
+                                            <span class="badge bg-secondary">否 (False)</span>
+                                            {% endif %}
+                                        {% elif config.value_type == 'json' %}
+                                            {% if config.value is not none %}
+                                            <span class="text-info">
+                                                <i class="fas fa-code me-1"></i>JSON数据 ({{ config.value|length if config.value is iterable and config.value is not string else 1 }}项)
+                                            </span>
+                                            {% else %}
+                                            <span class="text-muted">空</span>
+                                            {% endif %}
+                                        {% elif config.value_type == 'text' %}
+                                            {% if config.value %}
+                                            <span class="text-muted" title="{{ config.value }}">
+                                                {{ config.value[:50] }}{% if config.value|length > 50 %}...{% endif %}
+                                            </span>
+                                            {% else %}
+                                            <span class="text-muted">空</span>
+                                            {% endif %}
+                                        {% else %}
+                                            {% if config.value is not none and config.value != '' %}
+                                            <span>{{ config.value }}</span>
+                                            {% else %}
+                                            <span class="text-muted">空</span>
+                                            {% endif %}
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        {% if config.is_editable %}
+                                        <a href="{{ url_for('admin.config_edit', config_id=config.id) }}" 
+                                           class="btn btn-sm btn-outline-primary">
+                                            <i class="fas fa-edit me-1"></i>编辑
+                                        </a>
+                                        {% else %}
+                                        <span class="badge bg-secondary" title="此配置项不可编辑">
+                                            <i class="fas fa-lock"></i>
+                                        </span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="text-center py-4 text-muted">
+                        <i class="fas fa-inbox fa-2x mb-2"></i>
+                        <p>暂无配置项</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+{% else %}
+<div class="row">
+    <div class="col-lg-12">
+        <div class="card">
+            <div class="card-body text-center py-5">
+                <i class="fas fa-cog text-muted fa-4x mb-3"></i>
+                <h4 class="text-muted">暂无配置项</h4>
+                <p class="text-muted mb-4">系统配置将在首次启动时自动初始化。</p>
+                <a href="{{ url_for('admin.index') }}" class="btn btn-primary">
+                    <i class="fas fa-arrow-left me-1"></i>返回管理首页
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="alert alert-info mt-4">
+    <i class="fas fa-info-circle me-2"></i>
+    <strong>提示：</strong>修改配置后立即生效，无需重启服务器。JSON类型配置需要严格符合JSON格式。
+</div>
+{% endblock %}
