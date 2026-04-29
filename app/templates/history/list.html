@@ -1,0 +1,389 @@
+{% extends "base.html" %}
+
+{% block title %}历史记录 - 图像识别与特征提取系统{% endblock %}
+
+{% block content %}
+<!-- 页面标题 -->
+<div class="row mb-4">
+    <div class="col-lg-12">
+        <h2 class="fw-bold">
+            <i class="fas fa-history text-primary me-2"></i>识别历史记录
+        </h2>
+        <p class="text-muted mb-0">
+            {% if current_user.has_role('admin') %}
+            查看所有用户的识别记录
+            {% else %}
+            查看您的识别历史记录
+            {% endif %}
+        </p>
+    </div>
+</div>
+
+<!-- 筛选和搜索 -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('history.list') }}" class="row g-3">
+            <!-- 搜索关键词 -->
+            <div class="col-md-3">
+                <label class="form-label small fw-bold">搜索文件名</label>
+                <div class="input-group">
+                    <span class="input-group-text">
+                        <i class="fas fa-search"></i>
+                    </span>
+                    <input type="text" class="form-control" name="search" 
+                           placeholder="输入文件名..." 
+                           value="{{ current_filters.search }}">
+                </div>
+            </div>
+            
+            <!-- 操作类型 -->
+            <div class="col-md-2">
+                <label class="form-label small fw-bold">操作类型</label>
+                <select class="form-select" name="operation_type">
+                    <option value="">全部</option>
+                    {% for op_type in operation_types %}
+                    <option value="{{ op_type }}" {% if current_filters.operation_type == op_type %}selected{% endif %}>
+                        {{ operation_names.get(op_type, op_type) }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            
+            <!-- 开始日期 -->
+            <div class="col-md-2">
+                <label class="form-label small fw-bold">开始日期</label>
+                <input type="date" class="form-control" name="date_from" 
+                       value="{{ current_filters.date_from }}">
+            </div>
+            
+            <!-- 结束日期 -->
+            <div class="col-md-2">
+                <label class="form-label small fw-bold">结束日期</label>
+                <input type="date" class="form-control" name="date_to" 
+                       value="{{ current_filters.date_to }}">
+            </div>
+            
+            <!-- 每页数量 -->
+            <div class="col-md-1">
+                <label class="form-label small fw-bold">每页</label>
+                <select class="form-select" name="per_page">
+                    <option value="10" {% if current_filters.per_page == 10 %}selected{% endif %}>10</option>
+                    <option value="20" {% if current_filters.per_page == 20 %}selected{% endif %}>20</option>
+                    <option value="50" {% if current_filters.per_page == 50 %}selected{% endif %}>50</option>
+                    <option value="100" {% if current_filters.per_page == 100 %}selected{% endif %}>100</option>
+                </select>
+            </div>
+            
+            <!-- 按钮 -->
+            <div class="col-md-2 d-flex align-items-end">
+                <button type="submit" class="btn btn-primary w-100">
+                    <i class="fas fa-filter me-1"></i>筛选
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 批量操作 -->
+<form method="POST" action="{{ url_for('history.delete_selected') }}" id="batchForm">
+    <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <div>
+                <i class="fas fa-list text-secondary me-2"></i>
+                记录列表
+                <span class="badge bg-secondary ms-2">
+                    共 {{ pagination.total }} 条记录
+                </span>
+            </div>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-outline-danger" id="deleteSelectedBtn" disabled>
+                    <i class="fas fa-trash me-1"></i>删除选中
+                </button>
+                <div class="btn-group">
+                    <a href="{{ url_for('history.export_csv', **current_filters) }}" 
+                       class="btn btn-sm btn-outline-success">
+                        <i class="fas fa-file-csv me-1"></i>导出CSV
+                    </a>
+                    <a href="{{ url_for('history.export_json', **current_filters) }}" 
+                       class="btn btn-sm btn-outline-info">
+                        <i class="fas fa-file-code me-1"></i>导出JSON
+                    </a>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card-body p-0">
+            {% if histories %}
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th style="width: 40px;">
+                                <input type="checkbox" class="form-check-input" id="selectAll">
+                            </th>
+                            <th style="width: 60px;">#</th>
+                            <th>文件名</th>
+                            <th style="width: 150px;">操作类型</th>
+                            <th style="width: 100px;">置信度</th>
+                            <th style="width: 120px;">文件大小</th>
+                            <th style="width: 160px;">创建时间</th>
+                            <th style="width: 140px;">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for history in histories %}
+                        <tr>
+                            <td>
+                                <input type="checkbox" class="form-check-input record-checkbox" 
+                                       name="selected" value="{{ history.id }}">
+                            </td>
+                            <td>{{ history.id }}</td>
+                            <td>
+                                <div class="d-flex align-items-center">
+                                    <i class="fas fa-image text-primary me-2"></i>
+                                    <div>
+                                        <div class="fw-bold">{{ history.original_filename }}</div>
+                                        <small class="text-muted">{{ history.saved_filename }}</small>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge 
+                                    {% if 'detect' in history.operation_type %}bg-primary
+                                    {% elif 'face' in history.operation_type %}bg-success
+                                    {% elif 'feature' in history.operation_type %}bg-info
+                                    {% elif 'compare' in history.operation_type %}bg-warning
+                                    {% elif 'preprocess' in history.operation_type %}bg-secondary
+                                    {% else %}bg-dark{% endif %}">
+                                    {{ operation_names.get(history.operation_type, history.operation_type) }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if history.confidence %}
+                                <div class="progress" style="height: 20px;">
+                                    <div class="progress-bar 
+                                        {% if history.confidence >= 0.8 %}bg-success
+                                        {% elif history.confidence >= 0.5 %}bg-warning
+                                        {% else %}bg-danger{% endif %}" 
+                                         style="width: {{ history.confidence * 100 }}%;">
+                                        {{ "%.0f"|format(history.confidence * 100) }}%
+                                    </div>
+                                </div>
+                                {% else %}
+                                <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if history.file_size %}
+                                    {% if history.file_size < 1024 %}
+                                        {{ history.file_size }} B
+                                    {% elif history.file_size < 1024 * 1024 %}
+                                        {{ "%.1f"|format(history.file_size / 1024) }} KB
+                                    {% else %}
+                                        {{ "%.1f"|format(history.file_size / (1024 * 1024)) }} MB
+                                    {% endif %}
+                                {% else %}
+                                <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if history.created_at %}
+                                <div class="small">
+                                    <div>{{ history.created_at.strftime('%Y-%m-%d') }}</div>
+                                    <div class="text-muted">{{ history.created_at.strftime('%H:%M:%S') }}</div>
+                                </div>
+                                {% else %}
+                                <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{{ url_for('history.view', history_id=history.id) }}" 
+                                       class="btn btn-outline-primary" title="查看详情">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    {% if history.result_image_path %}
+                                    <a href="{{ url_for('image.result_file', filename=history.result_image_path|basename) }}" 
+                                       class="btn btn-outline-info" title="下载结果" download>
+                                        <i class="fas fa-download"></i>
+                                    </a>
+                                    {% endif %}
+                                    <button type="button" class="btn btn-outline-danger delete-record-btn" 
+                                            data-id="{{ history.id }}" title="删除">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-5">
+                <i class="fas fa-inbox text-muted fa-3x mb-3"></i>
+                <h5 class="text-muted mb-2">暂无记录</h5>
+                <p class="text-muted mb-3">没有找到符合条件的识别记录</p>
+                <a href="{{ url_for('image.upload') }}" class="btn btn-primary">
+                    <i class="fas fa-upload me-2"></i>开始上传
+                </a>
+            </div>
+            {% endif %}
+        </div>
+        
+        <!-- 分页 -->
+        {% if pagination.pages > 1 %}
+        <div class="card-footer d-flex justify-content-between align-items-center">
+            <div class="small text-muted">
+                显示 {{ (pagination.page - 1) * pagination.per_page + 1 }} - 
+                {{ pagination.page * pagination.per_page if pagination.page * pagination.per_page < pagination.total else pagination.total }}
+                条，共 {{ pagination.total }} 条
+            </div>
+            <nav>
+                <ul class="pagination pagination-sm mb-0">
+                    <!-- 上一页 -->
+                    {% if pagination.has_prev %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('history.list', page=pagination.prev_num, **current_filters) }}">
+                            <i class="fas fa-angle-left"></i>
+                        </a>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled">
+                        <span class="page-link"><i class="fas fa-angle-left"></i></span>
+                    </li>
+                    {% endif %}
+                    
+                    <!-- 页码 -->
+                    {% for page_num in pagination.iter_pages(left_edge=2, left_current=2, right_current=3, right_edge=2) %}
+                        {% if page_num %}
+                            {% if page_num != pagination.page %}
+                            <li class="page-item">
+                                <a class="page-link" href="{{ url_for('history.list', page=page_num, **current_filters) }}">
+                                    {{ page_num }}
+                                </a>
+                            </li>
+                            {% else %}
+                            <li class="page-item active">
+                                <span class="page-link">{{ page_num }}</span>
+                            </li>
+                            {% endif %}
+                        {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link">...</span>
+                        </li>
+                        {% endif %}
+                    {% endfor %}
+                    
+                    <!-- 下一页 -->
+                    {% if pagination.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('history.list', page=pagination.next_num, **current_filters) }}">
+                            <i class="fas fa-angle-right"></i>
+                        </a>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled">
+                        <span class="page-link"><i class="fas fa-angle-right"></i></span>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+    </div>
+</form>
+
+<!-- 删除确认模态框 -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-exclamation-triangle me-2"></i>确认删除
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>确定要删除选中的记录吗？此操作无法撤销。</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-danger" id="confirmDeleteBtn">
+                    <i class="fas fa-trash me-2"></i>确认删除
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // 全选/取消全选
+    const selectAll = document.getElementById('selectAll');
+    const checkboxes = document.querySelectorAll('.record-checkbox');
+    const deleteSelectedBtn = document.getElementById('deleteSelectedBtn');
+    const deleteModal = new bootstrap.Modal(document.getElementById('deleteModal'));
+    let deleteTarget = null;  // 'single' 或 'selected'
+    let singleDeleteId = null;
+    
+    function updateDeleteButton() {
+        const checkedCount = document.querySelectorAll('.record-checkbox:checked').length;
+        deleteSelectedBtn.disabled = checkedCount === 0;
+    }
+    
+    selectAll.addEventListener('change', function() {
+        checkboxes.forEach(function(cb) {
+            cb.checked = selectAll.checked;
+        });
+        updateDeleteButton();
+    });
+    
+    checkboxes.forEach(function(cb) {
+        cb.addEventListener('change', function() {
+            updateDeleteButton();
+            // 检查是否所有都选中
+            const allChecked = document.querySelectorAll('.record-checkbox:checked').length === checkboxes.length;
+            selectAll.checked = allChecked;
+        });
+    });
+    
+    // 删除选中按钮
+    deleteSelectedBtn.addEventListener('click', function() {
+        deleteTarget = 'selected';
+        deleteModal.show();
+    });
+    
+    // 单个删除按钮
+    document.querySelectorAll('.delete-record-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            deleteTarget = 'single';
+            singleDeleteId = this.dataset.id;
+            deleteModal.show();
+        });
+    });
+    
+    // 确认删除
+    document.getElementById('confirmDeleteBtn').addEventListener('click', function() {
+        if (deleteTarget === 'single') {
+            // 创建临时表单提交单个删除
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/history/delete/' + singleDeleteId;
+            
+            const submitBtn = document.createElement('button');
+            submitBtn.type = 'submit';
+            form.appendChild(submitBtn);
+            
+            document.body.appendChild(form);
+            form.submit();
+        } else if (deleteTarget === 'selected') {
+            document.getElementById('batchForm').submit();
+        }
+    });
+    
+    // 初始化
+    updateDeleteButton();
+</script>
+{% endblock %}

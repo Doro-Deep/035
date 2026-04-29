@@ -1,0 +1,390 @@
+{% extends "base.html" %}
+
+{% block title %}识别结果 - 图像识别与特征提取系统{% endblock %}
+
+{% block content %}
+<!-- 页面标题 -->
+<div class="row mb-4">
+    <div class="col-lg-12">
+        <h2 class="fw-bold">
+            <i class="fas fa-clipboard-check text-success me-2"></i>识别结果
+        </h2>
+        <p class="text-muted mb-0">
+            <span class="badge bg-primary">{{ operation|upper }}</span>
+            <span class="ms-2">{{ filename }}</span>
+            {% if history_id %}
+            <span class="ms-2">
+                <a href="{{ url_for('history.view', history_id=history_id) }}" class="text-decoration-none">
+                    <i class="fas fa-history me-1"></i>查看历史记录
+                </a>
+            </span>
+            {% endif %}
+        </p>
+    </div>
+</div>
+
+{% if result and result.success %}
+<div class="row">
+    <!-- 左侧：结果图像 -->
+    <div class="col-lg-7 mb-4 mb-lg-0">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-image text-primary me-2"></i>结果图像</span>
+                {% if result_image_path %}
+                <div class="btn-group">
+                    <a href="{{ url_for('image.result_file', filename=result_image_path|basename) }}" 
+                       class="btn btn-sm btn-outline-primary" download>
+                        <i class="fas fa-download me-1"></i>下载
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+            <div class="card-body text-center">
+                {% if result_image_path %}
+                <img src="{{ url_for('image.result_file', filename=result_image_path|basename) }}" 
+                     alt="结果图像" class="result-image">
+                {% else %}
+                <div class="py-5">
+                    <i class="fas fa-image text-muted fa-3x mb-3"></i>
+                    <p class="text-muted">无标注图像</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- 右侧：结果详情 -->
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header">
+                <i class="fas fa-info-circle text-info me-2"></i>识别详情
+            </div>
+            <div class="card-body" style="max-height: 600px; overflow-y: auto;">
+                <!-- 物体识别结果 -->
+                {% if operation == 'detect' or operation_type == 'detect' %}
+                    {% if result.objects and result.objects|length > 0 %}
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold mb-0">
+                                <i class="fas fa-object-group text-primary me-1"></i>
+                                检测到 {{ result.count }} 个物体
+                            </h6>
+                            {% if result.max_confidence %}
+                            <span class="badge bg-success">
+                                最高置信度: {{ "%.2f"|format(result.max_confidence * 100) }}%
+                            </span>
+                            {% endif %}
+                        </div>
+                        
+                        {% for obj in result.objects %}
+                        <div class="detection-item">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <strong>{{ obj.label_cn or obj.label }}</strong>
+                                    <span class="confidence ms-2">({{ obj.label }})</span>
+                                </div>
+                                <span class="badge bg-primary">
+                                    {{ "%.2f"|format(obj.confidence * 100) }}%
+                                </span>
+                            </div>
+                            {% if obj.bounding_box %}
+                            <div class="small text-muted mt-1">
+                                <i class="fas fa-map-marker-alt me-1"></i>
+                                位置: ({{ obj.bounding_box.x1 or obj.bounding_box.x }}, {{ obj.bounding_box.y1 or obj.bounding_box.y }})
+                                | 尺寸: {{ obj.bounding_box.width }} x {{ obj.bounding_box.height }}
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="text-center py-4">
+                        <i class="fas fa-search text-muted fa-2x mb-2"></i>
+                        <p class="text-muted mb-0">未检测到任何物体</p>
+                    </div>
+                    {% endif %}
+                {% endif %}
+                
+                <!-- 人脸检测结果 -->
+                {% if operation == 'face_detect' or operation_type == 'face_detect' %}
+                    {% if result.faces and result.faces|length > 0 %}
+                    <div class="mb-3">
+                        <h6 class="fw-bold mb-3">
+                            <i class="fas fa-user-circle text-success me-1"></i>
+                            检测到 {{ result.count }} 张人脸
+                        </h6>
+                        
+                        {% for face in result.faces %}
+                        <div class="detection-item">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <strong>人脸 #{{ loop.index }}</strong>
+                                </div>
+                                {% if face.confidence %}
+                                <span class="badge bg-success">
+                                    {{ "%.2f"|format(face.confidence * 100) }}%
+                                </span>
+                                {% endif %}
+                            </div>
+                            {% if face.bounding_box %}
+                            <div class="small text-muted mt-1">
+                                <i class="fas fa-map-marker-alt me-1"></i>
+                                位置: ({{ face.bounding_box.x }}, {{ face.bounding_box.y }})
+                                | 尺寸: {{ face.bounding_box.width }} x {{ face.bounding_box.height }}
+                            </div>
+                            {% endif %}
+                            {% if face.features %}
+                            <div class="mt-2">
+                                <small class="text-muted">
+                                    <i class="fas fa-code-branch me-1"></i>
+                                    已提取人脸特征
+                                </small>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="text-center py-4">
+                        <i class="fas fa-user-circle text-muted fa-2x mb-2"></i>
+                        <p class="text-muted mb-0">未检测到人脸</p>
+                    </div>
+                    {% endif %}
+                {% endif %}
+                
+                <!-- 特征提取结果 -->
+                {% if operation == 'feature_extract' or operation_type == 'feature_extract' %}
+                    {% if result.features %}
+                    <div class="mb-3">
+                        <h6 class="fw-bold mb-3">
+                            <i class="fas fa-code-branch text-info me-1"></i>
+                            提取的特征
+                        </h6>
+                        
+                        <!-- 颜色直方图特征 -->
+                        {% if result.features.color_histogram %}
+                        <div class="mb-3">
+                            <h6 class="fw-bold text-primary mb-2">
+                                <i class="fas fa-palette me-1"></i>颜色直方图特征
+                            </h6>
+                            {% if result.features.color_histogram.color_stats %}
+                            <div class="small text-muted">
+                                <p class="mb-1">
+                                    <strong>平均颜色 (BGR):</strong> 
+                                    {{ result.features.color_histogram.color_stats.mean_bgr|join(', ') }}
+                                </p>
+                                <p class="mb-0">
+                                    <strong>颜色标准差:</strong> 
+                                    {{ result.features.color_histogram.color_stats.std_bgr|join(', ') }}
+                                </p>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                        
+                        <!-- LBP纹理特征 -->
+                        {% if result.features.texture_lbp %}
+                        <div class="mb-3">
+                            <h6 class="fw-bold text-success mb-2">
+                                <i class="fas fa-th me-1"></i>纹理特征 (LBP)
+                            </h6>
+                            {% if result.features.texture_lbp.texture_stats %}
+                            <div class="small text-muted">
+                                <p class="mb-1">
+                                    <strong>均值:</strong> {{ "%.4f"|format(result.features.texture_lbp.texture_stats.mean) }}
+                                </p>
+                                <p class="mb-1">
+                                    <strong>标准差:</strong> {{ "%.4f"|format(result.features.texture_lbp.texture_stats.std) }}
+                                </p>
+                                <p class="mb-1">
+                                    <strong>能量:</strong> {{ "%.4f"|format(result.features.texture_lbp.texture_stats.energy) }}
+                                </p>
+                                <p class="mb-0">
+                                    <strong>熵:</strong> {{ "%.4f"|format(result.features.texture_lbp.texture_stats.entropy) }}
+                                </p>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                        
+                        <!-- 边缘特征 -->
+                        {% if result.features.edge %}
+                        <div class="mb-3">
+                            <h6 class="fw-bold text-warning mb-2">
+                                <i class="fas fa-border-all me-1"></i>边缘特征
+                            </h6>
+                            <div class="small text-muted">
+                                <p class="mb-1">
+                                    <strong>边缘密度:</strong> {{ "%.4f"|format(result.features.edge.edge_density) }}
+                                </p>
+                                {% if result.features.edge.gradient_stats %}
+                                <p class="mb-1">
+                                    <strong>平均梯度幅度:</strong> {{ "%.4f"|format(result.features.edge.gradient_stats.mean_magnitude) }}
+                                </p>
+                                <p class="mb-0">
+                                    <strong>梯度标准差:</strong> {{ "%.4f"|format(result.features.edge.gradient_stats.std_magnitude) }}
+                                </p>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+                        
+                        <!-- 特征向量信息 -->
+                        {% if result.vector_length %}
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle me-2"></i>
+                            <strong>特征向量长度:</strong> {{ result.vector_length }} 维
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    
+                    <!-- 图像信息 -->
+                    {% if result.image_info %}
+                    <div class="mb-3">
+                        <h6 class="fw-bold mb-2">
+                            <i class="fas fa-info me-1"></i>图像信息
+                        </h6>
+                        <div class="small text-muted">
+                            <p class="mb-1">
+                                <strong>尺寸:</strong> {{ result.image_info.width }} x {{ result.image_info.height }} 像素
+                            </p>
+                            <p class="mb-0">
+                                <strong>通道数:</strong> {{ result.image_info.channels }}
+                            </p>
+                        </div>
+                    </div>
+                    {% endif %}
+                {% endif %}
+                
+                <!-- 图像预处理结果 -->
+                {% if operation_type and operation_type.startswith('preprocess') %}
+                    <div class="mb-3">
+                        <h6 class="fw-bold mb-3">
+                            <i class="fas fa-cut text-warning me-1"></i>
+                            预处理结果
+                        </h6>
+                        
+                        {% if result.original_size %}
+                        <div class="small text-muted">
+                            <p class="mb-1">
+                                <strong>原始尺寸:</strong> {{ result.original_size.width }} x {{ result.original_size.height }}
+                            </p>
+                            {% if result.new_size %}
+                            <p class="mb-1">
+                                <strong>新尺寸:</strong> {{ result.new_size.width }} x {{ result.new_size.height }}
+                            </p>
+                            {% endif %}
+                            {% if result.angle is not none %}
+                            <p class="mb-1">
+                                <strong>旋转角度:</strong> {{ result.angle }}°
+                            </p>
+                            {% endif %}
+                            {% if result.crop_region %}
+                            <p class="mb-1">
+                                <strong>裁剪区域:</strong> 
+                                ({{ result.crop_region.x }}, {{ result.crop_region.y }}) - 
+                                {{ result.crop_region.width }} x {{ result.crop_region.height }}
+                            </p>
+                            {% endif %}
+                            {% if result.brightness is not none %}
+                            <p class="mb-1">
+                                <strong>亮度调整:</strong> {{ result.brightness }}
+                            </p>
+                            {% endif %}
+                            {% if result.contrast is not none %}
+                            <p class="mb-1">
+                                <strong>对比度调整:</strong> {{ result.contrast }}
+                            </p>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                        
+                        {% if result.output_path %}
+                        <div class="alert alert-success mt-3">
+                            <i class="fas fa-check-circle me-2"></i>
+                            预处理完成！图像已保存。
+                        </div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+                
+                <!-- 模型信息 -->
+                {% if result.model_used %}
+                <div class="card bg-light border-0 mt-3">
+                    <div class="card-body py-2 px-3">
+                        <small class="text-muted">
+                            <i class="fas fa-microchip me-1"></i>
+                            使用模型: {{ result.model_used }}
+                            {% if result.note %}
+                            <span class="ms-2">({{ result.note }})</span>
+                            {% endif %}
+                        </small>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 操作按钮 -->
+<div class="row mt-4">
+    <div class="col-lg-12">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{{ url_for('image.upload') }}" class="btn btn-primary">
+                        <i class="fas fa-upload me-2"></i>上传新图片
+                    </a>
+                    <a href="{{ url_for('image.process', filename=filename) }}" class="btn btn-outline-primary">
+                        <i class="fas fa-redo me-2"></i>重新处理
+                    </a>
+                    <a href="{{ url_for('history.list') }}" class="btn btn-outline-secondary">
+                        <i class="fas fa-history me-2"></i>查看历史记录
+                    </a>
+                    {% if history_id %}
+                    <a href="{{ url_for('history.view', history_id=history_id) }}" class="btn btn-outline-info">
+                        <i class="fas fa-info-circle me-2"></i>记录详情
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% else %}
+<!-- 处理失败 -->
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-body text-center py-5">
+                <i class="fas fa-exclamation-triangle text-danger fa-4x mb-4"></i>
+                <h3 class="fw-bold mb-3">处理失败</h3>
+                <p class="text-muted mb-4">
+                    {{ result.error if result and result.error else '未知错误' }}
+                </p>
+                <div class="d-flex justify-content-center gap-3">
+                    <a href="{{ url_for('image.upload') }}" class="btn btn-primary">
+                        <i class="fas fa-upload me-2"></i>重新上传
+                    </a>
+                    <a href="{{ url_for('image.process', filename=filename) }}" class="btn btn-outline-primary">
+                        <i class="fas fa-redo me-2"></i>重新处理
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // 添加一个模板过滤器来获取文件名
+    (function() {
+        // 这个脚本只是为了完整性，实际的basename处理应该在后端完成
+    })();
+</script>
+{% endblock %}
