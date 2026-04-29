@@ -1,0 +1,308 @@
+{% extends "base.html" %}
+
+{% block title %}图像处理 - 图像识别与特征提取系统{% endblock %}
+
+{% block content %}
+<div class="row">
+    <!-- 左侧：图像预览 -->
+    <div class="col-lg-6 mb-4 mb-lg-0">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-image text-primary me-2"></i>原图像</span>
+                <small class="text-muted">{{ filename }}</small>
+            </div>
+            <div class="card-body text-center">
+                <img src="{{ url_for('image.uploaded_file', filename=filename) }}" 
+                     alt="原图像" class="result-image">
+            </div>
+        </div>
+    </div>
+    
+    <!-- 右侧：操作选项 -->
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-cogs text-secondary me-2"></i>选择操作
+            </div>
+            <div class="card-body">
+                <form id="processForm" method="POST">
+                    <!-- 操作类型选择 -->
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">操作类型</label>
+                        
+                        <!-- 物体识别 -->
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" name="operation" id="op_detect" 
+                                   value="detect" checked>
+                            <label class="form-check-label" for="op_detect">
+                                <i class="fas fa-object-group text-primary me-1"></i>
+                                <strong>物体识别</strong>
+                                <small class="text-muted d-block ms-4">识别图像中的多种物体</small>
+                            </label>
+                        </div>
+                        
+                        <!-- 人脸检测 -->
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" name="operation" id="op_face" 
+                                   value="face_detect">
+                            <label class="form-check-label" for="op_face">
+                                <i class="fas fa-user-circle text-success me-1"></i>
+                                <strong>人脸检测</strong>
+                                <small class="text-muted d-block ms-4">检测图像中的人脸并提取特征</small>
+                            </label>
+                        </div>
+                        
+                        <!-- 特征提取 -->
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" name="operation" id="op_feature" 
+                                   value="feature_extract">
+                            <label class="form-check-label" for="op_feature">
+                                <i class="fas fa-code-branch text-info me-1"></i>
+                                <strong>特征提取</strong>
+                                <small class="text-muted d-block ms-4">提取图像颜色、纹理等特征</small>
+                            </label>
+                        </div>
+                        
+                        <!-- 图像预处理 -->
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" name="operation" id="op_preprocess" 
+                                   value="preprocess">
+                            <label class="form-check-label" for="op_preprocess">
+                                <i class="fas fa-cut text-warning me-1"></i>
+                                <strong>图像预处理</strong>
+                                <small class="text-muted d-block ms-4">缩放、裁剪、旋转、调整等</small>
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <!-- 物体识别参数 -->
+                    <div class="mb-4" id="detect_params">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-sliders-h me-1"></i>物体识别参数
+                        </label>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <label class="form-label small">置信度阈值</label>
+                                <input type="range" class="form-range" id="confidence_threshold" 
+                                       name="confidence_threshold" min="0.1" max="0.9" step="0.1" value="0.5">
+                                <div class="d-flex justify-content-between small text-muted">
+                                    <span>0.1</span>
+                                    <span id="confidence_value">0.5</span>
+                                    <span>0.9</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 人脸检测参数 -->
+                    <div class="mb-4 d-none" id="face_params">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-sliders-h me-1"></i>人脸检测参数
+                        </label>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <label class="form-label small">检测方法</label>
+                                <select class="form-select" name="method">
+                                    <option value="haar">Haar级联（快速）</option>
+                                    <option value="dnn">DNN深度学习（高精度）</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 图像预处理参数 -->
+                    <div class="mb-4 d-none" id="preprocess_params">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-sliders-h me-1"></i>预处理类型
+                        </label>
+                        
+                        <div class="mb-3">
+                            <select class="form-select" name="preprocess_type" id="preprocess_type">
+                                <option value="resize">图像缩放</option>
+                                <option value="crop">图像裁剪</option>
+                                <option value="grayscale">灰度转换</option>
+                                <option value="rotate">图像旋转</option>
+                                <option value="brightness">亮度对比度调整</option>
+                                <option value="blur">图像模糊</option>
+                            </select>
+                        </div>
+                        
+                        <!-- 缩放参数 -->
+                        <div id="resize_params">
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <label class="form-label small">宽度（像素）</label>
+                                    <input type="number" class="form-control" name="resize_width" value="800" min="1">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small">高度（像素）</label>
+                                    <input type="number" class="form-control" name="resize_height" placeholder="自动">
+                                </div>
+                                <div class="col-md-4 d-flex align-items-end">
+                                    <div class="form-check">
+                                        <input type="checkbox" class="form-check-input" id="keep_aspect_ratio" 
+                                               name="keep_aspect_ratio" checked>
+                                        <label class="form-check-label small" for="keep_aspect_ratio">
+                                            保持宽高比
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 裁剪参数 -->
+                        <div class="d-none" id="crop_params">
+                            <div class="row g-3">
+                                <div class="col-md-3">
+                                    <label class="form-label small">X坐标</label>
+                                    <input type="number" class="form-control" name="crop_x" value="0" min="0">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small">Y坐标</label>
+                                    <input type="number" class="form-control" name="crop_y" value="0" min="0">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small">宽度</label>
+                                    <input type="number" class="form-control" name="crop_width" value="200" min="1">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small">高度</label>
+                                    <input type="number" class="form-control" name="crop_height" value="200" min="1">
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 旋转参数 -->
+                        <div class="d-none" id="rotate_params">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label small">旋转角度（度）</label>
+                                    <select class="form-select" name="rotate_angle">
+                                        <option value="90">90° 顺时针</option>
+                                        <option value="180">180°</option>
+                                        <option value="270">270° 顺时针（90° 逆时针）</option>
+                                        <option value="-90">-90° 逆时针</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 亮度对比度参数 -->
+                        <div class="d-none" id="brightness_params">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label small">亮度调整</label>
+                                    <input type="range" class="form-range" name="brightness_value" 
+                                           min="-100" max="100" value="0">
+                                    <div class="d-flex justify-content-between small text-muted">
+                                        <span>-100</span>
+                                        <span>0</span>
+                                        <span>+100</span>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small">对比度调整</label>
+                                    <input type="range" class="form-range" name="contrast_value" 
+                                           min="-100" max="100" value="0">
+                                    <div class="d-flex justify-content-between small text-muted">
+                                        <span>-100</span>
+                                        <span>0</span>
+                                        <span>+100</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 模糊参数 -->
+                        <div class="d-none" id="blur_params">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label small">模糊类型</label>
+                                    <select class="form-select" name="blur_type">
+                                        <option value="gaussian">高斯模糊</option>
+                                        <option value="average">平均模糊</option>
+                                        <option value="median">中值模糊</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small">模糊程度（奇数）</label>
+                                    <select class="form-select" name="blur_kernel">
+                                        <option value="3">轻微（3）</option>
+                                        <option value="5" selected>中等（5）</option>
+                                        <option value="7">较强（7）</option>
+                                        <option value="9">强烈（9）</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 提交按钮 -->
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary btn-lg" id="processBtn">
+                            <i class="fas fa-play me-2"></i>开始处理
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // 操作类型切换
+    document.querySelectorAll('input[name="operation"]').forEach(function(radio) {
+        radio.addEventListener('change', function() {
+            // 隐藏所有参数面板
+            document.getElementById('detect_params').classList.add('d-none');
+            document.getElementById('face_params').classList.add('d-none');
+            document.getElementById('preprocess_params').classList.add('d-none');
+            
+            // 显示对应参数面板
+            if (this.value === 'detect') {
+                document.getElementById('detect_params').classList.remove('d-none');
+            } else if (this.value === 'face_detect') {
+                document.getElementById('face_params').classList.remove('d-none');
+            } else if (this.value === 'preprocess') {
+                document.getElementById('preprocess_params').classList.remove('d-none');
+            }
+        });
+    });
+    
+    // 置信度阈值显示
+    document.getElementById('confidence_threshold').addEventListener('input', function() {
+        document.getElementById('confidence_value').textContent = this.value;
+    });
+    
+    // 预处理类型切换
+    document.getElementById('preprocess_type').addEventListener('change', function() {
+        // 隐藏所有预处理参数
+        document.getElementById('resize_params').classList.add('d-none');
+        document.getElementById('crop_params').classList.add('d-none');
+        document.getElementById('rotate_params').classList.add('d-none');
+        document.getElementById('brightness_params').classList.add('d-none');
+        document.getElementById('blur_params').classList.add('d-none');
+        
+        // 显示对应参数
+        const type = this.value;
+        if (type === 'resize') {
+            document.getElementById('resize_params').classList.remove('d-none');
+        } else if (type === 'crop') {
+            document.getElementById('crop_params').classList.remove('d-none');
+        } else if (type === 'rotate') {
+            document.getElementById('rotate_params').classList.remove('d-none');
+        } else if (type === 'brightness') {
+            document.getElementById('brightness_params').classList.remove('d-none');
+        } else if (type === 'blur') {
+            document.getElementById('blur_params').classList.remove('d-none');
+        }
+    });
+    
+    // 表单提交
+    document.getElementById('processForm').addEventListener('submit', function(e) {
+        showLoading('正在处理图像，请稍候...');
+    });
+</script>
+{% endblock %}

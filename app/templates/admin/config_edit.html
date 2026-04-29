@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+
+{% block title %}编辑配置 - 图像识别与特征提取系统{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-lg-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('admin.index') }}">管理</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('admin.configs') }}">配置管理</a></li>
+                <li class="breadcrumb-item active">编辑配置</li>
+            </ol>
+        </nav>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-8 offset-lg-2">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-edit text-primary me-2"></i>编辑配置项
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('admin.config_edit', config_id=config.id) }}">
+                    <div class="mb-4">
+                        <h5 class="fw-bold mb-1">{{ config.name }}</h5>
+                        <p class="text-muted mb-0">
+                            <code class="text-primary">{{ config.key }}</code>
+                            <span class="badge bg-secondary ms-2">
+                                {{ type_names.get(config.value_type, config.value_type) }}
+                            </span>
+                        </p>
+                        {% if config.description %}
+                        <p class="text-muted mt-2 mb-0">
+                            <i class="fas fa-info-circle me-1"></i>{{ config.description }}
+                        </p>
+                        {% endif %}
+                    </div>
+
+                    <hr>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-keyboard me-1"></i>配置值
+                        </label>
+                        
+                        {% if config.value_type == 'boolean' %}
+                        <div class="form-check form-switch mt-2">
+                            <input class="form-check-input" type="checkbox" 
+                                   id="value" name="value" 
+                                   {% if config.value %}checked{% endif %}
+                                   style="width: 3rem; height: 1.5rem;">
+                            <label class="form-check-label ms-2" for="value">
+                                {% if config.value %}
+                                <span class="text-success fw-bold">已启用 (True)</span>
+                                {% else %}
+                                <span class="text-secondary fw-bold">已禁用 (False)</span>
+                                {% endif %}
+                            </label>
+                        </div>
+                        {% elif config.value_type == 'text' %}
+                        <textarea class="form-control" id="value" name="value" rows="6"
+                                  placeholder="请输入文本内容...">{{ display_value if display_value is not none else '' }}</textarea>
+                        <div class="form-text">支持多行文本</div>
+                        {% elif config.value_type == 'json' %}
+                        <textarea class="form-control font-monospace" id="value" name="value" rows="12"
+                                  placeholder='请输入JSON格式数据，例如：
+{
+  "key": "value",
+  "list": [1, 2, 3]
+}'>{{ display_value if display_value is not none else '' }}</textarea>
+                        <div class="form-text">
+                            <i class="fas fa-exclamation-triangle text-warning me-1"></i>
+                            请确保JSON格式正确，使用双引号包裹字符串。
+                            <a href="https://jsonlint.com/" target="_blank" class="text-decoration-none">
+                                在线验证JSON格式 <i class="fas fa-external-link-alt ms-1"></i>
+                            </a>
+                        </div>
+                        {% elif config.value_type == 'integer' %}
+                        <input type="number" class="form-control" id="value" name="value" step="1"
+                               value="{{ display_value if display_value is not none else '' }}"
+                               placeholder="请输入整数值">
+                        <div class="form-text">整数类型，例如：10, 0, -5</div>
+                        {% elif config.value_type == 'float' %}
+                        <input type="number" class="form-control" id="value" name="value" step="any"
+                               value="{{ display_value if display_value is not none else '' }}"
+                               placeholder="请输入数值">
+                        <div class="form-text">小数类型，例如：3.14, 0.5, -2.5</div>
+                        {% else %}
+                        <input type="text" class="form-control" id="value" name="value"
+                               value="{{ display_value if display_value is not none else '' }}"
+                               placeholder="请输入配置值">
+                        <div class="form-text">字符串类型</div>
+                        {% endif %}
+                    </div>
+
+                    {% if config.updated_at %}
+                    <div class="mb-4 text-muted small">
+                        <i class="far fa-clock me-1"></i>
+                        最后更新：{{ config.updated_at.strftime('%Y-%m-%d %H:%M:%S') if config.updated_at else '未知' }}
+                    </div>
+                    {% endif %}
+
+                    <div class="d-flex justify-content-between">
+                        <a href="{{ url_for('admin.configs') }}" class="btn btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-1"></i>取消
+                        </a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save me-1"></i>保存配置
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 布尔值开关显示更新
+document.addEventListener('DOMContentLoaded', function() {
+    const checkbox = document.getElementById('value');
+    if (checkbox && checkbox.type === 'checkbox') {
+        checkbox.addEventListener('change', function() {
+            const label = this.nextElementSibling;
+            if (this.checked) {
+                label.innerHTML = '<span class="text-success fw-bold">已启用 (True)</span>';
+            } else {
+                label.innerHTML = '<span class="text-secondary fw-bold">已禁用 (False)</span>';
+            }
+        });
+    }
+});
+</script>
+{% endblock %}
